@@ -5,7 +5,7 @@ import { pdf } from "@react-pdf/renderer";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PresupuestoPDF } from "./PresupuestoPDF";
-import { openGmailTab, showGmailDraft } from "@/lib/gmail";
+import { openGmailTab, openInGmail } from "@/lib/gmail";
 import { formatCurrency } from "@/lib/utils";
 import type { PresupuestoCompleto } from "@/types/database";
 import { DATOS_EMPRESA } from "@/lib/constants";
@@ -33,11 +33,9 @@ export function PresupuestoActions({ presupuesto }: PresupuestoActionsProps) {
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-      return true;
     } catch (error) {
       console.error("Error generating PDF:", error);
       toast.error("Error al generar el PDF");
-      return false;
     } finally {
       setIsDownloading(false);
     }
@@ -48,15 +46,12 @@ export function PresupuestoActions({ presupuesto }: PresupuestoActionsProps) {
     const gmailTab = openGmailTab();
     setIsSending(true);
     try {
-      // First download the PDF
-      const downloaded = await downloadPDF();
-      if (!downloaded) {
-        gmailTab?.close();
-        return;
-      }
-
-      // Prepare email content
-      showGmailDraft(gmailTab, {
+      const blob = await pdf(
+        <PresupuestoPDF presupuesto={presupuesto} />,
+      ).toBlob();
+      await openInGmail(gmailTab, {
+        pdf: blob,
+        filename: `Presupuesto-${presupuesto.numero}.pdf`,
         to: presupuesto.cliente.email,
         subject: `Presupuesto ${presupuesto.numero} - ${DATOS_EMPRESA.nombre}`,
         body:

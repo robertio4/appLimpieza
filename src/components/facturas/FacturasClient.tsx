@@ -39,7 +39,7 @@ import {
 } from "@/lib/actions/facturas";
 import { generateRecurringInvoices } from "@/lib/actions/clientes";
 import { pdf } from "@react-pdf/renderer";
-import { openGmailTab, showGmailDraft } from "@/lib/gmail";
+import { openGmailTab, openInGmail } from "@/lib/gmail";
 import { FacturaPDF } from "@/components/facturas/FacturaPDF";
 import {
   formatCurrency,
@@ -376,16 +376,9 @@ export function FacturasClient({
       }
       const factura = result.data;
       const blob = await pdf(<FacturaPDF factura={factura} />).toBlob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `Factura-${factura.numero}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      showGmailDraft(gmailTab, {
+      await openInGmail(gmailTab, {
+        pdf: blob,
+        filename: `Factura-${factura.numero}.pdf`,
         to: factura.cliente.email,
         subject: `Factura ${factura.numero} - ${DATOS_EMPRESA.nombre}`,
         body:

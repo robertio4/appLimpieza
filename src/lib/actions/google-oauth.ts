@@ -33,15 +33,18 @@ export async function saveGoogleOAuthTokens(tokens: {
     const encryptedAccessToken = encryptToken(tokens.access_token);
     const encryptedRefreshToken = encryptToken(tokens.refresh_token);
 
-    const { error } = await supabase.from("google_oauth_tokens").upsert({
-      user_id: user.id,
-      access_token: encryptedAccessToken,
-      refresh_token: encryptedRefreshToken,
-      token_expiry: new Date(tokens.expiry_date).toISOString(),
-      scope: tokens.scope,
-      calendar_id: tokens.calendar_id || "primary",
-      is_active: true,
-    });
+    const { error } = await supabase.from("google_oauth_tokens").upsert(
+      {
+        user_id: user.id,
+        access_token: encryptedAccessToken,
+        refresh_token: encryptedRefreshToken,
+        token_expiry: new Date(tokens.expiry_date).toISOString(),
+        scope: tokens.scope,
+        calendar_id: tokens.calendar_id || "primary",
+        is_active: true,
+      },
+      { onConflict: "user_id" }
+    );
 
     if (error) {
       return createErrorResult(error.message);

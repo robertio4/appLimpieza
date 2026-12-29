@@ -30,7 +30,7 @@ import {
   getAvailableMonthsPresupuestos,
 } from "@/lib/actions/presupuestos";
 import { pdf } from "@react-pdf/renderer";
-import { openGmailTab, showGmailDraft } from "@/lib/gmail";
+import { openGmailTab, openInGmail } from "@/lib/gmail";
 import { PresupuestoPDF } from "@/components/presupuestos/PresupuestoPDF";
 import {
   formatCurrency,
@@ -286,16 +286,9 @@ export function PresupuestosClient({
       const blob = await pdf(
         <PresupuestoPDF presupuesto={presupuesto} />,
       ).toBlob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `Presupuesto-${presupuesto.numero}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      showGmailDraft(gmailTab, {
+      await openInGmail(gmailTab, {
+        pdf: blob,
+        filename: `Presupuesto-${presupuesto.numero}.pdf`,
         to: presupuesto.cliente.email,
         subject: `Presupuesto ${presupuesto.numero} - ${DATOS_EMPRESA.nombre}`,
         body:
