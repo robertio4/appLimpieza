@@ -124,6 +124,7 @@ function CalendarioContent() {
     if (errorParam) {
       const errorMessages: Record<string, string> = {
         oauth_denied: "Acceso denegado. Por favor, autoriza la aplicación.",
+        invalid_state: "La conexión con Google ha caducado. Inténtalo de nuevo.",
         no_code: "Error en la autorización. Inténtalo de nuevo.",
         token_exchange: "Error al intercambiar tokens. Inténtalo de nuevo.",
         oauth_init_failed: "Error al iniciar OAuth. Inténtalo de nuevo.",
@@ -277,7 +278,7 @@ function CalendarioContent() {
             <p className="text-sm text-neutral-600">
               {isGoogleConnected
                 ? "Tus trabajos se sincronizan automáticamente con Google Calendar"
-                : "Conecta tu cuenta de Google para sincronizar tus trabajos"}
+                : "Conecta tu cuenta de Google para sincronizar tus trabajos y adjuntar los PDF en Gmail"}
             </p>
           </div>
           <GoogleConnectButton
