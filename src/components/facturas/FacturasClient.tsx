@@ -363,9 +363,9 @@ export function FacturasClient({
     }
   };
 
-  const handleSendEmail = async (facturaId: string) => {
+  const handleSendEmail = async (facturaId: string, numero: string) => {
     // Before any await, so the browser does not block the tab
-    const gmailTab = openGmailTab();
+    const gmailTab = openGmailTab(`la factura ${numero}`);
     setLoadingAction(facturaId);
     try {
       const result = await getFacturaCompleta(facturaId);
@@ -859,7 +859,11 @@ export function FacturasClient({
                             )}
                           </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
+                        {/* React bubbles menu clicks to the row, which opens the detail */}
+                        <DropdownMenuContent
+                          align="end"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <DropdownMenuItem
                             onClick={() => handleViewFactura(factura.id)}
                           >
@@ -876,7 +880,9 @@ export function FacturasClient({
                             Descargar PDF
                           </DropdownMenuItem>
                           <DropdownMenuItem
-                            onClick={() => handleSendEmail(factura.id)}
+                            onClick={() =>
+                              handleSendEmail(factura.id, factura.numero)
+                            }
                           >
                             <Mail className="h-4 w-4 mr-2" aria-hidden="true" />
                             Enviar por Gmail

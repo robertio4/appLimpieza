@@ -41,7 +41,7 @@ export function FacturaActions({ factura }: FacturaActionsProps) {
 
   const sendByGmail = async () => {
     // Before any await, so the browser does not block the tab
-    const gmailTab = openGmailTab();
+    const gmailTab = openGmailTab(`la factura ${factura.numero}`);
     setIsSending(true);
     try {
       const blob = await pdf(

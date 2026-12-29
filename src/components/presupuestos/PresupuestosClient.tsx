@@ -271,9 +271,9 @@ export function PresupuestosClient({
     }
   };
 
-  const handleSendEmail = async (presupuestoId: string) => {
+  const handleSendEmail = async (presupuestoId: string, numero: string) => {
     // Before any await, so the browser does not block the tab
-    const gmailTab = openGmailTab();
+    const gmailTab = openGmailTab(`el presupuesto ${numero}`);
     setLoadingAction(presupuestoId);
     try {
       const result = await getPresupuestoCompleto(presupuestoId);
@@ -687,7 +687,11 @@ export function PresupuestosClient({
                               )}
                             </Button>
                           </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
+                          {/* React bubbles menu clicks to the row, which opens the detail */}
+                          <DropdownMenuContent
+                            align="end"
+                            onClick={(e) => e.stopPropagation()}
+                          >
                             <DropdownMenuItem
                               onClick={() =>
                                 handleViewPresupuesto(presupuesto.id)
@@ -709,7 +713,12 @@ export function PresupuestosClient({
                               Descargar PDF
                             </DropdownMenuItem>
                             <DropdownMenuItem
-                              onClick={() => handleSendEmail(presupuesto.id)}
+                              onClick={() =>
+                                handleSendEmail(
+                                  presupuesto.id,
+                                  presupuesto.numero,
+                                )
+                              }
                             >
                               <Mail
                                 className="h-4 w-4 mr-2"

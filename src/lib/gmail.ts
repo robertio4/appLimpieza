@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { createGmailDraft } from "@/lib/actions/gmail";
+import { renderGmailWaitingScreen } from "@/lib/gmail-waiting-screen";
 
 interface GmailMessage {
   to: string | null;
@@ -13,13 +14,13 @@ interface GmailMessage {
  * Reserves the tab where Gmail will be shown. Must be called synchronously in
  * the click handler, before any `await`: browsers block window.open() once a
  * few seconds have passed since the click (e.g. while the PDF is generated).
+ * @param documento - What is being sent, e.g. "la factura 2026-0001"
  */
-export function openGmailTab(): Window | null {
+export function openGmailTab(documento: string): Window | null {
   const tab = window.open("", "_blank");
   if (tab) {
     tab.opener = null;
-    tab.document.title = "Abriendo Gmail…";
-    tab.document.body.textContent = "Generando el PDF y abriendo Gmail…";
+    renderGmailWaitingScreen(tab, documento);
   }
   return tab;
 }
