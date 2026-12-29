@@ -27,6 +27,42 @@ export function formatDate(dateString: string): string {
   });
 }
 
+/** Local date as "YYYY-MM-DD", for date inputs. toISOString() would use UTC */
+export function toDateInputValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Local date and time as "YYYY-MM-DDTHH:mm", for datetime-local inputs */
+export function toDateTimeInputValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${toDateInputValue(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/**
+ * Parses an amount typed the Spanish way: "1.234,56", "1.234" and "42,5", but
+ * also "42.5". Returns NaN if it is not a valid amount.
+ */
+export function parseImporte(value: string): number {
+  const text = value.replace(/[\s€]/g, "");
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(text) || /^\d+,\d+$/.test(text)) {
+    return Number(text.replace(/\./g, "").replace(",", "."));
+  }
+  return /^\d+(\.\d+)?$/.test(text) ? Number(text) : NaN;
+}
+
+/** Black or white, whichever reads better on the given #RRGGBB background */
+export function getReadableTextColor(background: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const channel = parseInt(background.slice(i, i + 2), 16) / 255;
+    return channel <= 0.04045
+      ? channel / 12.92
+      : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 1.05 / (luminance + 0.05) >= 4.5 ? "#ffffff" : "#171717";
+}
+
 /**
  * Invoice status badge styles
  */
@@ -85,10 +121,10 @@ export const estadoPresupuestoLabels: Record<EstadoPresupuesto, string> = {
 };
 
 /**
- * Check if a presupuesto has expired based on fecha_validez
+ * Check if a presupuesto has expired. It is still valid on fecha_validez itself
  */
 export function isPresupuestoExpired(fechaValidez: string): boolean {
-  return new Date(fechaValidez) < new Date();
+  return fechaValidez.slice(0, 10) < toDateInputValue(new Date());
 }
 
 /**

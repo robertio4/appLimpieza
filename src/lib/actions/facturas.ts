@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthenticatedUser, createErrorResult, createSuccessResult } from "@/lib/action-helpers";
 import type { ActionResult } from "@/lib/types";
-import { IVA_RATE } from "@/lib/constants";
+import { calcularTotales, totalLinea } from "@/lib/lineas";
 import type {
   Factura,
   FacturaUpdate,
@@ -212,12 +212,7 @@ export async function createFactura(
       return createErrorResult(numeroResult.error);
     }
 
-    const subtotal = data.lineas.reduce(
-      (sum, linea) => sum + linea.cantidad * linea.precio_unitario,
-      0
-    );
-    const iva = subtotal * IVA_RATE;
-    const total = subtotal + iva;
+    const { subtotal, iva, total } = calcularTotales(data.lineas);
 
     const supabase = await createClient();
     const { data: factura, error: facturaError } = await supabase
@@ -246,7 +241,7 @@ export async function createFactura(
       concepto: linea.concepto,
       cantidad: linea.cantidad,
       precio_unitario: linea.precio_unitario,
-      total: linea.cantidad * linea.precio_unitario,
+      total: totalLinea(linea),
     }));
 
     const { error: lineasError } = await supabase
@@ -297,12 +292,7 @@ export async function updateFactura(
     if (data.notas !== undefined) facturaUpdate.notas = data.notas || null;
 
     if (data.lineas) {
-      const subtotal = data.lineas.reduce(
-        (sum, linea) => sum + linea.cantidad * linea.precio_unitario,
-        0
-      );
-      const iva = subtotal * IVA_RATE;
-      const total = subtotal + iva;
+      const { subtotal, iva, total } = calcularTotales(data.lineas);
 
       facturaUpdate.subtotal = subtotal;
       facturaUpdate.iva = iva;
@@ -315,7 +305,7 @@ export async function updateFactura(
         concepto: linea.concepto,
         cantidad: linea.cantidad,
         precio_unitario: linea.precio_unitario,
-        total: linea.cantidad * linea.precio_unitario,
+        total: totalLinea(linea),
       }));
 
       const { error: lineasError } = await supabase

@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { pdf } from "@react-pdf/renderer";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { PresupuestoPDF } from "./PresupuestoPDF";
+import { createPresupuestoPdf } from "@/lib/documento-pdf";
+import { downloadFile } from "@/lib/download";
 import { openGmailTab, openInGmail } from "@/lib/gmail";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatDate } from "@/lib/utils";
 import type { PresupuestoCompleto } from "@/types/database";
 import { DATOS_EMPRESA } from "@/lib/constants";
 import { Download, Mail, Loader2 } from "lucide-react";
@@ -22,17 +22,8 @@ export function PresupuestoActions({ presupuesto }: PresupuestoActionsProps) {
   const downloadPDF = async () => {
     setIsDownloading(true);
     try {
-      const blob = await pdf(
-        <PresupuestoPDF presupuesto={presupuesto} />
-      ).toBlob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `Presupuesto-${presupuesto.numero}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      const blob = await createPresupuestoPdf(presupuesto);
+      downloadFile(blob, `Presupuesto-${presupuesto.numero}.pdf`);
     } catch (error) {
       console.error("Error generating PDF:", error);
       toast.error("Error al generar el PDF");
@@ -46,9 +37,7 @@ export function PresupuestoActions({ presupuesto }: PresupuestoActionsProps) {
     const gmailTab = openGmailTab(`el presupuesto ${presupuesto.numero}`);
     setIsSending(true);
     try {
-      const blob = await pdf(
-        <PresupuestoPDF presupuesto={presupuesto} />,
-      ).toBlob();
+      const blob = await createPresupuestoPdf(presupuesto);
       await openInGmail(gmailTab, {
         pdf: blob,
         filename: `Presupuesto-${presupuesto.numero}.pdf`,
@@ -58,7 +47,7 @@ export function PresupuestoActions({ presupuesto }: PresupuestoActionsProps) {
           `Estimado/a ${presupuesto.cliente.nombre},\n\n` +
           `Adjunto le enviamos el presupuesto ${presupuesto.numero} para los servicios solicitados.\n\n` +
           `Importe total: ${formatCurrency(presupuesto.total)}\n\n` +
-          `Este presupuesto tiene validez hasta el ${new Date(presupuesto.fecha_validez).toLocaleDateString("es-ES")}.\n\n` +
+          `Este presupuesto tiene validez hasta el ${formatDate(presupuesto.fecha_validez)}.\n\n` +
           `Quedamos a su disposición para cualquier consulta.\n\n` +
           `Atentamente,\n${DATOS_EMPRESA.nombre}`,
       });
@@ -72,7 +61,7 @@ export function PresupuestoActions({ presupuesto }: PresupuestoActionsProps) {
   };
 
   return (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       <Button
         variant="outline"
         onClick={downloadPDF}

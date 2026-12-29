@@ -2,10 +2,13 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { LineasEditor } from "@/components/documentos/LineasEditor";
+import { ErrorMessage } from "@/components/ui/error-message";
 import {
   Select,
   SelectContent,
@@ -27,29 +30,21 @@ import {
   estadoBadgeColors,
   estadoLabels,
 } from "@/lib/utils";
-import { DATOS_EMPRESA, IVA_PERCENTAGE } from "@/lib/constants";
+import { DATOS_EMPRESA } from "@/lib/constants";
+import {
+  lineaAFormulario,
+  validarLineas,
+  type LineaForm,
+} from "@/lib/lineas";
 import type { FacturaCompleta, Cliente, EstadoFactura } from "@/types/database";
 import {
   ArrowLeft,
   Loader2,
-  Plus,
-  Trash2,
   Pencil,
   Printer,
   Save,
   X,
 } from "lucide-react";
-
-interface LineaForm {
-  id: string;
-  concepto: string;
-  cantidad: number;
-  precio_unitario: number;
-}
-
-function generateId(): string {
-  return crypto.randomUUID();
-}
 
 export default function FacturaDetailPage() {
   const params = useParams();
@@ -62,7 +57,6 @@ export default function FacturaDetailPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
 
   // Edit form state
   const [editClienteId, setEditClienteId] = useState<string>("");
@@ -70,11 +64,7 @@ export default function FacturaDetailPage() {
   const [editFechaVencimiento, setEditFechaVencimiento] = useState<string>("");
   const [editNotas, setEditNotas] = useState<string>("");
   const [editLineas, setEditLineas] = useState<LineaForm[]>([]);
-
-  const showToast = (message: string) => {
-    setToast(message);
-    setTimeout(() => setToast(null), 5000);
-  };
+  const [mostrarErrores, setMostrarErrores] = useState(false);
 
   const loadFactura = useCallback(async () => {
     setIsLoading(true);
@@ -108,14 +98,9 @@ export default function FacturaDetailPage() {
     setEditFecha(factura.fecha);
     setEditFechaVencimiento(factura.fecha_vencimiento || "");
     setEditNotas(factura.notas || "");
-    setEditLineas(
-      factura.lineas_factura.map((l) => ({
-        id: l.id,
-        concepto: l.concepto,
-        cantidad: l.cantidad,
-        precio_unitario: l.precio_unitario,
-      })),
-    );
+    setEditLineas(factura.lineas_factura.map(lineaAFormulario));
+    setMostrarErrores(false);
+    setError(null);
     setIsEditing(true);
   };
 
@@ -124,56 +109,17 @@ export default function FacturaDetailPage() {
     setError(null);
   };
 
-  const handleAddLinea = () => {
-    setEditLineas([
-      ...editLineas,
-      { id: generateId(), concepto: "", cantidad: 1, precio_unitario: 0 },
-    ]);
-  };
-
-  const handleRemoveLinea = (id: string) => {
-    if (editLineas.length === 1) return;
-    setEditLineas(editLineas.filter((l) => l.id !== id));
-  };
-
-  const handleLineaChange = (
-    id: string,
-    field: keyof LineaForm,
-    value: string | number,
-  ) => {
-    setEditLineas(
-      editLineas.map((l) => {
-        if (l.id === id) {
-          return { ...l, [field]: value };
-        }
-        return l;
-      }),
-    );
-  };
-
-  const calculateLineaTotal = (linea: LineaForm): number => {
-    return linea.cantidad * linea.precio_unitario;
-  };
-
-  const editSubtotal = editLineas.reduce(
-    (sum, linea) => sum + calculateLineaTotal(linea),
-    0,
-  );
-  const editIva = editSubtotal * (IVA_PERCENTAGE / 100);
-  const editTotal = editSubtotal + editIva;
-
   const handleSave = async () => {
     if (!editClienteId) {
       setError("Debes seleccionar un cliente");
       return;
     }
 
-    const validLineas = editLineas.filter(
-      (l) => l.concepto.trim() && l.cantidad > 0 && l.precio_unitario > 0,
-    );
-
-    if (validLineas.length === 0) {
-      setError("Debes añadir al menos una línea válida");
+    const { lineas: lineasValidas, error: lineasError } =
+      validarLineas(editLineas);
+    if (lineasError !== null) {
+      setMostrarErrores(true);
+      setError(lineasError);
       return;
     }
 
@@ -184,19 +130,15 @@ export default function FacturaDetailPage() {
       const result = await updateFactura(facturaId, {
         cliente_id: editClienteId,
         fecha: editFecha,
-        fecha_vencimiento: editFechaVencimiento || undefined,
-        notas: editNotas || undefined,
-        lineas: validLineas.map((l) => ({
-          concepto: l.concepto,
-          cantidad: l.cantidad,
-          precio_unitario: l.precio_unitario,
-        })),
+        fecha_vencimiento: editFechaVencimiento,
+        notas: editNotas,
+        lineas: lineasValidas,
       });
 
       if (result.success) {
         setIsEditing(false);
         loadFactura();
-        showToast("Factura actualizada correctamente");
+        toast.success("Factura actualizada correctamente");
       } else {
         setError(result.error);
       }
@@ -211,9 +153,9 @@ export default function FacturaDetailPage() {
       const result = await updateEstadoFactura(facturaId, estado);
       if (result.success) {
         loadFactura();
-        showToast(`Estado actualizado a "${estadoLabels[estado]}"`);
+        toast.success(`Estado actualizado a "${estadoLabels[estado]}"`);
       } else {
-        showToast(result.error);
+        toast.error(result.error);
       }
     } finally {
       setIsSaving(false);
@@ -250,14 +192,15 @@ export default function FacturaDetailPage() {
   return (
     <div className="space-y-6">
       {/* Header - Hide on print */}
-      <div className="print:hidden flex items-center justify-between">
+      <div className="print:hidden flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <Button
             variant="ghost"
             size="icon"
             onClick={() => router.push("/facturas")}
+            aria-label="Volver a facturas"
           >
-            <ArrowLeft className="h-5 w-5" />
+            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
           </Button>
           <div>
             <h1 className="text-2xl font-bold text-neutral-900">
@@ -276,7 +219,7 @@ export default function FacturaDetailPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {!isEditing ? (
             <>
               <FacturaActions factura={factura} />
@@ -293,7 +236,7 @@ export default function FacturaDetailPage() {
                   value={factura.estado}
                   onValueChange={(v) => handleEstadoChange(v as EstadoFactura)}
                 >
-                  <SelectTrigger className="w-40">
+                  <SelectTrigger className="w-40" aria-label="Estado">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -322,9 +265,7 @@ export default function FacturaDetailPage() {
 
       {/* Error message - Hide on print */}
       {error && (
-        <div className="print:hidden rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
-          {error}
-        </div>
+        <ErrorMessage>{error}</ErrorMessage>
       )}
 
       {/* Invoice Preview / Edit Form */}
@@ -374,142 +315,12 @@ export default function FacturaDetailPage() {
             </div>
           </div>
 
-          {/* Invoice Lines */}
-          <div className="rounded-lg border border-neutral-200 bg-white p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold text-neutral-900">
-                Líneas de factura
-              </h2>
-              <Button type="button" variant="outline" onClick={handleAddLinea}>
-                <Plus className="h-4 w-4 mr-2" />
-                Añadir línea
-              </Button>
-            </div>
-
-            <div className="space-y-4">
-              {/* Header */}
-              <div className="hidden md:grid grid-cols-12 gap-2 px-2 text-sm font-medium text-neutral-600">
-                <div className="col-span-6">Concepto</div>
-                <div className="col-span-1 text-right">Cantidad</div>
-                <div className="col-span-2 text-right">Precio</div>
-                <div className="col-span-2 text-right">Total</div>
-                <div className="col-span-1"></div>
-              </div>
-
-              {/* Lines */}
-              {editLineas.map((linea) => (
-                <div
-                  key={linea.id}
-                  className="grid grid-cols-1 md:grid-cols-12 gap-2 items-start p-2 bg-neutral-50 rounded-lg"
-                >
-                  <div className="md:col-span-6 space-y-1">
-                    <Label className="md:hidden text-xs text-neutral-500">
-                      Concepto
-                    </Label>
-                    <Textarea
-                      placeholder="Descripción del servicio..."
-                      value={linea.concepto}
-                      onChange={(e) => {
-                        e.target.style.height = "auto";
-                        e.target.style.height = e.target.scrollHeight + "px";
-                        handleLineaChange(linea.id, "concepto", e.target.value);
-                      }}
-                      ref={(el) => {
-                        if (el) {
-                          el.style.height = "auto";
-                          el.style.height = el.scrollHeight + "px";
-                        }
-                      }}
-                      rows={1}
-                      className="resize-none overflow-hidden min-h-[38px]"
-                    />
-                  </div>
-                  <div className="md:col-span-1 space-y-1">
-                    <Label className="md:hidden text-xs text-neutral-500">
-                      Cantidad
-                    </Label>
-                    <Input
-                      type="number"
-                      min="1"
-                      step="1"
-                      className="text-right"
-                      value={linea.cantidad}
-                      onChange={(e) =>
-                        handleLineaChange(
-                          linea.id,
-                          "cantidad",
-                          parseInt(e.target.value) || 0,
-                        )
-                      }
-                    />
-                  </div>
-                  <div className="md:col-span-2 space-y-1">
-                    <Label className="md:hidden text-xs text-neutral-500">
-                      Precio unitario
-                    </Label>
-                    <Input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      className="text-right"
-                      value={linea.precio_unitario}
-                      onChange={(e) =>
-                        handleLineaChange(
-                          linea.id,
-                          "precio_unitario",
-                          parseFloat(e.target.value) || 0,
-                        )
-                      }
-                    />
-                  </div>
-                  <div className="md:col-span-2 space-y-1">
-                    <Label className="md:hidden text-xs text-neutral-500">
-                      Total
-                    </Label>
-                    <div className="h-10 flex items-center justify-end px-3 bg-white border border-neutral-200 rounded-md font-medium">
-                      {formatCurrency(calculateLineaTotal(linea))}
-                    </div>
-                  </div>
-                  <div className="md:col-span-1 flex items-end">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-10 w-10 text-red-500 hover:text-red-600 hover:bg-red-50"
-                      onClick={() => handleRemoveLinea(linea.id)}
-                      disabled={editLineas.length === 1}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Totals */}
-            <div className="mt-6 flex justify-end">
-              <div className="w-full md:w-72 space-y-2">
-                <div className="flex justify-between px-3 py-2 bg-neutral-50 rounded">
-                  <span className="text-neutral-600">Subtotal</span>
-                  <span className="font-medium">
-                    {formatCurrency(editSubtotal)}
-                  </span>
-                </div>
-                <div className="flex justify-between px-3 py-2 bg-neutral-50 rounded">
-                  <span className="text-neutral-600">
-                    IVA ({IVA_PERCENTAGE}%)
-                  </span>
-                  <span className="font-medium">{formatCurrency(editIva)}</span>
-                </div>
-                <div className="flex justify-between px-3 py-3 bg-neutral-900 text-white rounded">
-                  <span className="font-semibold">Total</span>
-                  <span className="font-bold text-lg">
-                    {formatCurrency(editTotal)}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
+          <LineasEditor
+            titulo="Líneas de factura"
+            lineas={editLineas}
+            onChange={setEditLineas}
+            mostrarErrores={mostrarErrores}
+          />
 
           {/* Notes */}
           <div className="rounded-lg border border-neutral-200 bg-white p-6">
@@ -517,6 +328,7 @@ export default function FacturaDetailPage() {
               Notas
             </h2>
             <Textarea
+              aria-label="Notas"
               placeholder="Notas adicionales para la factura..."
               value={editNotas}
               onChange={(e) => setEditNotas(e.target.value)}
@@ -527,17 +339,16 @@ export default function FacturaDetailPage() {
       ) : (
         // Preview Mode - styled HTML invoice (A4 size: 210mm x 297mm)
         <div
-          className="mx-auto bg-white rounded-lg border border-neutral-200 shadow-lg print:border-none print:shadow-none p-8 print:p-0 flex flex-col"
-          style={{ width: "210mm", minHeight: "297mm" }}
+          className="mx-auto w-full max-w-[210mm] md:min-h-[297mm] bg-white rounded-lg border border-neutral-200 shadow-lg p-4 sm:p-8 flex flex-col print:!mt-0 print:max-w-none print:min-h-[270mm] print:border-none print:p-0 print:shadow-none"
         >
           {/* Invoice Header */}
-          <div className="flex justify-between items-start mb-8">
+          <div className="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-start mb-8 print:flex-row print:justify-between">
             <img
               src="/logo.png"
-              alt="Logo"
+              alt=""
               className="w-32 h-32 object-contain"
             />
-            <div className="text-right">
+            <div className="sm:text-right print:text-right">
               <h2 className="text-lg font-bold text-neutral-900">
                 {DATOS_EMPRESA.nombre}
               </h2>
@@ -560,7 +371,7 @@ export default function FacturaDetailPage() {
           </h1>
 
           {/* Client and Invoice Info */}
-          <div className="grid grid-cols-2 gap-8 mb-8">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-8 mb-8 print:grid-cols-2 print:gap-8">
             <div className="bg-neutral-50 p-4 rounded-lg">
               <h3 className="text-xs font-semibold text-neutral-500 uppercase mb-2">
                 Cliente
@@ -614,16 +425,16 @@ export default function FacturaDetailPage() {
             <table className="w-full">
               <thead>
                 <tr className="bg-neutral-900 text-white">
-                  <th className="text-left py-3 px-4 text-sm font-semibold rounded-tl">
+                  <th className="text-left py-3 px-2 sm:px-4 text-sm font-semibold rounded-tl">
                     Concepto
                   </th>
-                  <th className="text-center py-3 px-4 text-sm font-semibold">
+                  <th className="text-center py-3 px-2 sm:px-4 text-sm font-semibold">
                     Cantidad
                   </th>
-                  <th className="text-right py-3 px-4 text-sm font-semibold">
+                  <th className="text-right py-3 px-2 sm:px-4 text-sm font-semibold">
                     Precio
                   </th>
-                  <th className="text-right py-3 px-4 text-sm font-semibold rounded-tr">
+                  <th className="text-right py-3 px-2 sm:px-4 text-sm font-semibold rounded-tr">
                     Total
                   </th>
                 </tr>
@@ -634,16 +445,16 @@ export default function FacturaDetailPage() {
                     key={linea.id}
                     className={index % 2 === 1 ? "bg-neutral-50" : "bg-white"}
                   >
-                    <td className="py-3 px-4 text-sm text-neutral-900">
+                    <td className="py-3 px-2 sm:px-4 text-sm text-neutral-900">
                       {linea.concepto}
                     </td>
-                    <td className="py-3 px-4 text-sm text-neutral-900 text-center">
+                    <td className="py-3 px-2 sm:px-4 text-sm text-neutral-900 text-center">
                       {linea.cantidad}
                     </td>
-                    <td className="py-3 px-4 text-sm text-neutral-900 text-right">
+                    <td className="py-3 px-2 sm:px-4 text-sm text-neutral-900 text-right">
                       {formatCurrency(linea.precio_unitario)}
                     </td>
-                    <td className="py-3 px-4 text-sm text-neutral-900 text-right font-medium">
+                    <td className="py-3 px-2 sm:px-4 text-sm text-neutral-900 text-right font-medium">
                       {formatCurrency(linea.total)}
                     </td>
                   </tr>
@@ -654,7 +465,7 @@ export default function FacturaDetailPage() {
 
           {/* Totals */}
           <div className="flex justify-end mb-8">
-            <div className="w-72">
+            <div className="w-full sm:w-72 print:w-72">
               <div className="flex justify-between py-2 border-b border-neutral-200">
                 <span className="text-neutral-600">Subtotal</span>
                 <span className="font-medium">
@@ -710,24 +521,6 @@ export default function FacturaDetailPage() {
         </div>
       )}
 
-      {/* Toast notification */}
-      {toast && (
-        <div className="fixed bottom-4 right-4 bg-neutral-900 text-white px-4 py-3 rounded-lg shadow-lg z-50 max-w-md animate-in fade-in slide-in-from-bottom-5 print:hidden">
-          {toast}
-        </div>
-      )}
-
-      {/* Print styles */}
-      <style jsx global>{`
-        @media print {
-          body * {
-            visibility: hidden;
-          }
-          .print\\:hidden {
-            display: none !important;
-          }
-        }
-      `}</style>
     </div>
   );
 }

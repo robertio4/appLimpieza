@@ -17,18 +17,20 @@ import {
   updateCategoria,
   deleteCategoria,
 } from "@/lib/actions/categorias";
+import { ErrorMessage } from "@/components/ui/error-message";
+import { useConfirm } from "@/hooks/use-confirm";
 import type { CategoriaGasto } from "@/types/database";
 import { Pencil, Trash2, Plus, Settings } from "lucide-react";
 
 const PRESET_COLORS = [
-  "#3B82F6", // Blue
-  "#10B981", // Green
-  "#F59E0B", // Amber
-  "#8B5CF6", // Purple
-  "#EF4444", // Red
-  "#EC4899", // Pink
-  "#06B6D4", // Cyan
-  "#6B7280", // Gray
+  { hex: "#3B82F6", nombre: "Azul" },
+  { hex: "#10B981", nombre: "Verde" },
+  { hex: "#F59E0B", nombre: "Ámbar" },
+  { hex: "#8B5CF6", nombre: "Morado" },
+  { hex: "#EF4444", nombre: "Rojo" },
+  { hex: "#EC4899", nombre: "Rosa" },
+  { hex: "#06B6D4", nombre: "Cian" },
+  { hex: "#6B7280", nombre: "Gris" },
 ];
 
 interface CategoriaModalProps {
@@ -48,7 +50,7 @@ export function CategoriaModal({
     useState<CategoriaGasto | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [nombre, setNombre] = useState("");
-  const [color, setColor] = useState(PRESET_COLORS[0]);
+  const [color, setColor] = useState(PRESET_COLORS[0].hex);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,7 +58,7 @@ export function CategoriaModal({
     setEditingCategoria(null);
     setIsCreating(false);
     setNombre("");
-    setColor(PRESET_COLORS[0]);
+    setColor(PRESET_COLORS[0].hex);
     setError(null);
   };
 
@@ -64,7 +66,7 @@ export function CategoriaModal({
     setIsCreating(true);
     setEditingCategoria(null);
     setNombre("");
-    setColor(PRESET_COLORS[0]);
+    setColor(PRESET_COLORS[0].hex);
     setError(null);
   };
 
@@ -72,7 +74,7 @@ export function CategoriaModal({
     setEditingCategoria(categoria);
     setIsCreating(false);
     setNombre(categoria.nombre);
-    setColor(categoria.color || PRESET_COLORS[0]);
+    setColor(categoria.color || PRESET_COLORS[0].hex);
     setError(null);
   };
 
@@ -113,10 +115,16 @@ export function CategoriaModal({
     }
   };
 
+  const { confirm, confirmDialog } = useConfirm();
+
   const handleDelete = async (id: string) => {
-    if (!confirm("¿Estás seguro de eliminar esta categoría?")) {
-      return;
-    }
+    const accepted = await confirm({
+      title: "¿Eliminar categoría?",
+      description: "Esta acción no se puede deshacer.",
+      actionLabel: "Eliminar",
+      destructive: true,
+    });
+    if (!accepted) return;
 
     setIsLoading(true);
     const result = await deleteCategoria(id);
@@ -169,6 +177,7 @@ export function CategoriaModal({
                     size="icon"
                     className="h-8 w-8"
                     onClick={() => handleStartEdit(cat)}
+                    aria-label={`Editar ${cat.nombre}`}
                     disabled={isLoading}
                   >
                     <Pencil className="h-4 w-4" />
@@ -179,6 +188,7 @@ export function CategoriaModal({
                     size="icon"
                     className="h-8 w-8 text-destructive hover:text-destructive"
                     onClick={() => handleDelete(cat.id)}
+                    aria-label={`Eliminar ${cat.nombre}`}
                     disabled={isLoading}
                   >
                     <Trash2 className="h-4 w-4" />
@@ -188,6 +198,8 @@ export function CategoriaModal({
             ))
           )}
         </div>
+
+        {error && <ErrorMessage className="p-3">{error}</ErrorMessage>}
 
         {/* Form for create/edit */}
         {(isCreating || editingCategoria) && (
@@ -206,23 +218,26 @@ export function CategoriaModal({
             <div className="space-y-2">
               <Label>Color</Label>
               <div className="flex flex-wrap gap-2">
-                {PRESET_COLORS.map((presetColor) => (
+                {PRESET_COLORS.map(({ hex, nombre: nombreColor }) => (
                   <button
-                    key={presetColor}
+                    key={hex}
+                    aria-label={nombreColor}
+                    aria-pressed={color === hex}
                     type="button"
                     className={`w-8 h-8 rounded-full border-2 transition-all ${
-                      color === presetColor
+                      color === hex
                         ? "border-neutral-900 scale-110"
                         : "border-transparent"
                     }`}
-                    style={{ backgroundColor: presetColor }}
-                    onClick={() => setColor(presetColor)}
+                    style={{ backgroundColor: hex }}
+                    onClick={() => setColor(hex)}
                     disabled={isLoading}
                   />
                 ))}
                 <div className="relative">
                   <input
                     type="color"
+                    aria-label="Otro color"
                     value={color}
                     onChange={(e) => setColor(e.target.value)}
                     className="w-8 h-8 rounded-full cursor-pointer border-2 border-neutral-300"
@@ -231,8 +246,6 @@ export function CategoriaModal({
                 </div>
               </div>
             </div>
-
-            {error && <p className="text-sm text-destructive">{error}</p>}
 
             <div className="flex gap-2">
               <Button type="submit" disabled={isLoading}>
@@ -262,6 +275,7 @@ export function CategoriaModal({
             </Button>
           )}
         </DialogFooter>
+        {confirmDialog}
       </DialogContent>
     </Dialog>
   );
@@ -280,7 +294,7 @@ export function CreateCategoriaInline({
   onCategoriaCreated,
 }: CreateCategoriaInlineProps) {
   const [nombre, setNombre] = useState("");
-  const [color, setColor] = useState(PRESET_COLORS[0]);
+  const [color, setColor] = useState(PRESET_COLORS[0].hex);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -307,7 +321,7 @@ export function CreateCategoriaInline({
     }
 
     setNombre("");
-    setColor(PRESET_COLORS[0]);
+    setColor(PRESET_COLORS[0].hex);
     onOpenChange(false);
     onCategoriaCreated(result.data);
   };
@@ -337,22 +351,25 @@ export function CreateCategoriaInline({
           <div className="space-y-2">
             <Label>Color</Label>
             <div className="flex flex-wrap gap-2">
-              {PRESET_COLORS.map((presetColor) => (
+              {PRESET_COLORS.map(({ hex, nombre: nombreColor }) => (
                 <button
-                  key={presetColor}
+                  key={hex}
+                    aria-label={nombreColor}
+                    aria-pressed={color === hex}
                   type="button"
                   className={`w-8 h-8 rounded-full border-2 transition-all ${
-                    color === presetColor
+                    color === hex
                       ? "border-neutral-900 scale-110"
                       : "border-transparent"
                   }`}
-                  style={{ backgroundColor: presetColor }}
-                  onClick={() => setColor(presetColor)}
+                  style={{ backgroundColor: hex }}
+                  onClick={() => setColor(hex)}
                   disabled={isLoading}
                 />
               ))}
               <input
                 type="color"
+                    aria-label="Otro color"
                 value={color}
                 onChange={(e) => setColor(e.target.value)}
                 className="w-8 h-8 rounded-full cursor-pointer border-2 border-neutral-300"
@@ -361,7 +378,7 @@ export function CreateCategoriaInline({
             </div>
           </div>
 
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && <ErrorMessage className="p-3">{error}</ErrorMessage>}
 
           <DialogFooter>
             <Button

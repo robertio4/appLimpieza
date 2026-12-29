@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { pdf } from "@react-pdf/renderer";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { FacturaPDF } from "./FacturaPDF";
+import { createFacturaPdf } from "@/lib/documento-pdf";
+import { downloadFile } from "@/lib/download";
 import { openGmailTab, openInGmail } from "@/lib/gmail";
 import { formatCurrency } from "@/lib/utils";
 import type { FacturaCompleta } from "@/types/database";
@@ -22,15 +22,8 @@ export function FacturaActions({ factura }: FacturaActionsProps) {
   const downloadPDF = async () => {
     setIsDownloading(true);
     try {
-      const blob = await pdf(<FacturaPDF factura={factura} />).toBlob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `Factura-${factura.numero}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      const blob = await createFacturaPdf(factura);
+      downloadFile(blob, `Factura-${factura.numero}.pdf`);
     } catch (error) {
       console.error("Error generating PDF:", error);
       toast.error("Error al generar el PDF");
@@ -44,9 +37,7 @@ export function FacturaActions({ factura }: FacturaActionsProps) {
     const gmailTab = openGmailTab(`la factura ${factura.numero}`);
     setIsSending(true);
     try {
-      const blob = await pdf(
-        <FacturaPDF factura={factura} />,
-      ).toBlob();
+      const blob = await createFacturaPdf(factura);
       await openInGmail(gmailTab, {
         pdf: blob,
         filename: `Factura-${factura.numero}.pdf`,
@@ -70,7 +61,7 @@ export function FacturaActions({ factura }: FacturaActionsProps) {
   };
 
   return (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       <Button
         variant="outline"
         onClick={downloadPDF}

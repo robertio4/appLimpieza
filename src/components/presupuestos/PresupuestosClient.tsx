@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -29,9 +30,11 @@ import {
   duplicatePresupuesto,
   getAvailableMonthsPresupuestos,
 } from "@/lib/actions/presupuestos";
-import { pdf } from "@react-pdf/renderer";
+import { useConfirm } from "@/hooks/use-confirm";
+import { ErrorMessage } from "@/components/ui/error-message";
 import { openGmailTab, openInGmail } from "@/lib/gmail";
-import { PresupuestoPDF } from "@/components/presupuestos/PresupuestoPDF";
+import { createPresupuestoPdf } from "@/lib/documento-pdf";
+import { downloadFile } from "@/lib/download";
 import {
   formatCurrency,
   formatDate,
@@ -74,6 +77,7 @@ interface PresupuestosClientProps {
   initialPresupuestos: PresupuestoConCliente[];
   initialClientes: Cliente[];
   initialAvailableMonths: string[];
+  initialError: string | null;
 }
 
 // --------------------------------------------------------------------------
@@ -84,13 +88,15 @@ export function PresupuestosClient({
   initialPresupuestos,
   initialClientes,
   initialAvailableMonths,
+  initialError,
 }: PresupuestosClientProps) {
   const router = useRouter();
   const [presupuestos, setPresupuestos] =
     useState<PresupuestoConCliente[]>(initialPresupuestos);
   const [clientes] = useState<Cliente[]>(initialClientes);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
+  const { confirm, confirmDialog } = useConfirm();
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
 
   // Filters
@@ -248,21 +254,12 @@ export function PresupuestosClient({
     try {
       const result = await getPresupuestoCompleto(presupuestoId);
       if (!result.success) {
-        toast.error("Error al obtener el presupuesto");
+        toast.error(result.error);
         return;
       }
       const presupuesto = result.data;
-      const blob = await pdf(
-        <PresupuestoPDF presupuesto={presupuesto} />,
-      ).toBlob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `Presupuesto-${presupuesto.numero}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      const blob = await createPresupuestoPdf(presupuesto);
+      downloadFile(blob, `Presupuesto-${presupuesto.numero}.pdf`);
     } catch (err) {
       console.error("Error generating PDF:", err);
       toast.error("Error al generar el PDF");
@@ -279,13 +276,11 @@ export function PresupuestosClient({
       const result = await getPresupuestoCompleto(presupuestoId);
       if (!result.success) {
         gmailTab?.close();
-        toast.error("Error al obtener el presupuesto");
+        toast.error(result.error);
         return;
       }
       const presupuesto = result.data;
-      const blob = await pdf(
-        <PresupuestoPDF presupuesto={presupuesto} />,
-      ).toBlob();
+      const blob = await createPresupuestoPdf(presupuesto);
       await openInGmail(gmailTab, {
         pdf: blob,
         filename: `Presupuesto-${presupuesto.numero}.pdf`,
@@ -309,7 +304,13 @@ export function PresupuestosClient({
   };
 
   const handleConvertToFactura = async (presupuestoId: string) => {
-    if (!confirm("¿Convertir este presupuesto a factura?")) return;
+    const accepted = await confirm({
+      title: "¿Convertir a factura?",
+      description:
+        "Se creará una factura en borrador y el presupuesto quedará aceptado, sin poder editarse.",
+      actionLabel: "Convertir",
+    });
+    if (!accepted) return;
     setLoadingAction(presupuestoId);
     try {
       const result = await convertPresupuestoToFactura(presupuestoId);
@@ -371,7 +372,13 @@ export function PresupuestosClient({
   };
 
   const handleDeletePresupuesto = async (presupuestoId: string) => {
-    if (!confirm("¿Estás seguro de eliminar este presupuesto?")) return;
+    const accepted = await confirm({
+      title: "¿Eliminar presupuesto?",
+      description: "Esta acción no se puede deshacer.",
+      actionLabel: "Eliminar",
+      destructive: true,
+    });
+    if (!accepted) return;
     setLoadingAction(presupuestoId);
     try {
       const result = await deletePresupuesto(presupuestoId);
@@ -407,7 +414,7 @@ export function PresupuestosClient({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-neutral-900">Presupuestos</h1>
           <p className="text-neutral-600">Gestiona tus presupuestos</p>
@@ -555,9 +562,7 @@ export function PresupuestosClient({
 
       {/* Error */}
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
-          {error}
-        </div>
+        <ErrorMessage>{error}</ErrorMessage>
       )}
 
       {/* Table */}
@@ -566,7 +571,9 @@ export function PresupuestosClient({
           <div className="p-8 text-center text-neutral-500">Cargando...</div>
         ) : presupuestos.length === 0 ? (
           <div className="p-8 text-center text-neutral-500">
-            {hasActiveFilters
+            {error
+              ? "No se han podido cargar los datos"
+              : hasActiveFilters
               ? "No hay presupuestos que coincidan con los filtros"
               : "No hay presupuestos registrados"}
           </div>
@@ -610,7 +617,13 @@ export function PresupuestosClient({
                       className="hover:bg-neutral-50 transition-colors cursor-pointer"
                     >
                       <td className="px-4 py-3 text-sm font-medium text-neutral-900">
-                        {presupuesto.numero}
+                        <Link
+                          href={`/presupuestos/${presupuesto.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="hover:underline"
+                        >
+                          {presupuesto.numero}
+                        </Link>
                       </td>
                       <td className="px-4 py-3 text-sm text-neutral-900">
                         {presupuesto.cliente.nombre}
@@ -623,6 +636,7 @@ export function PresupuestosClient({
                           {formatDate(presupuesto.fecha_validez)}
                           {isExpired && presupuesto.estado === "pendiente" && (
                             <span title="Expirado">
+                              <span className="sr-only">Expirado</span>
                               <AlertTriangle
                                 className="h-4 w-4 text-amber-500"
                                 aria-hidden="true"
@@ -727,8 +741,8 @@ export function PresupuestosClient({
                               Enviar por Gmail
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
-                            {(presupuesto.estado === "pendiente" ||
-                              presupuesto.estado === "expirado") && (
+                            {presupuesto.estado !== "rechazado" &&
+                              !presupuesto.factura_id && (
                               <DropdownMenuItem
                                 onClick={() =>
                                   handleConvertToFactura(presupuesto.id)
@@ -802,6 +816,8 @@ export function PresupuestosClient({
           </div>
         )}
       </div>
+
+      {confirmDialog}
     </div>
   );
 }

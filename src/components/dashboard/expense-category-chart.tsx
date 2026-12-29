@@ -66,7 +66,11 @@ export function ExpenseCategoryChart({ data }: ExpenseCategoryChartProps) {
         <Legend
           formatter={(value, entry) => {
             const item = entry.payload;
-            return `${value}: ${item?.value ? formatCurrency(Number(item.value)) : ""}`;
+            return (
+              <span className="text-neutral-700">
+                {value}: {item?.value ? formatCurrency(Number(item.value)) : ""}
+              </span>
+            );
           }}
           wrapperStyle={{ fontSize: "14px" }}
         />

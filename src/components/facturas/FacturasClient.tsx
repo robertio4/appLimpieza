@@ -38,9 +38,11 @@ import {
   getAvailableMonthsFacturas,
 } from "@/lib/actions/facturas";
 import { generateRecurringInvoices } from "@/lib/actions/clientes";
-import { pdf } from "@react-pdf/renderer";
+import { useConfirm } from "@/hooks/use-confirm";
+import { ErrorMessage } from "@/components/ui/error-message";
 import { openGmailTab, openInGmail } from "@/lib/gmail";
-import { FacturaPDF } from "@/components/facturas/FacturaPDF";
+import { createFacturaPdf } from "@/lib/documento-pdf";
+import { downloadFile } from "@/lib/download";
 import {
   formatCurrency,
   formatDate,
@@ -81,6 +83,8 @@ interface FacturasClientProps {
   initialFacturas: FacturaConCliente[];
   initialClientes: Cliente[];
   initialAvailableMonths: string[];
+  initialError: string | null;
+  initialEstado: EstadoFactura | null;
 }
 
 // --------------------------------------------------------------------------
@@ -91,14 +95,20 @@ export function FacturasClient({
   initialFacturas,
   initialClientes,
   initialAvailableMonths,
+  initialError,
+  initialEstado,
 }: FacturasClientProps) {
   const router = useRouter();
-  const [facturas, setFacturas] =
-    useState<FacturaConCliente[]>(initialFacturas);
+  const [facturas, setFacturas] = useState<FacturaConCliente[]>(() =>
+    initialEstado
+      ? initialFacturas.filter((f) => f.estado === initialEstado)
+      : initialFacturas,
+  );
   const [allFacturas] = useState<FacturaConCliente[]>(initialFacturas);
   const [clientes] = useState<Cliente[]>(initialClientes);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
+  const { confirm, confirmDialog } = useConfirm();
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
 
   // Recurring invoices
@@ -141,7 +151,9 @@ export function FacturasClient({
   >("month");
   const [filterMonth, setFilterMonth] = useState("all");
   const [filterQuarter, setFilterQuarter] = useState("1");
-  const [filterEstado, setFilterEstado] = useState("");
+  const [filterEstado, setFilterEstado] = useState<string>(
+    initialEstado ?? "",
+  );
   const [filterCliente, setFilterCliente] = useState("");
   const didSkipInitialFetch = useRef(false);
 
@@ -342,19 +354,12 @@ export function FacturasClient({
     try {
       const result = await getFacturaCompleta(facturaId);
       if (!result.success) {
-        toast.error("Error al obtener la factura");
+        toast.error(result.error);
         return;
       }
       const factura = result.data;
-      const blob = await pdf(<FacturaPDF factura={factura} />).toBlob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `Factura-${factura.numero}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      const blob = await createFacturaPdf(factura);
+      downloadFile(blob, `Factura-${factura.numero}.pdf`);
     } catch (err) {
       console.error("Error generating PDF:", err);
       toast.error("Error al generar el PDF");
@@ -371,11 +376,11 @@ export function FacturasClient({
       const result = await getFacturaCompleta(facturaId);
       if (!result.success) {
         gmailTab?.close();
-        toast.error("Error al obtener la factura");
+        toast.error(result.error);
         return;
       }
       const factura = result.data;
-      const blob = await pdf(<FacturaPDF factura={factura} />).toBlob();
+      const blob = await createFacturaPdf(factura);
       await openInGmail(gmailTab, {
         pdf: blob,
         filename: `Factura-${factura.numero}.pdf`,
@@ -412,7 +417,13 @@ export function FacturasClient({
   };
 
   const handleDeleteFactura = async (facturaId: string) => {
-    if (!confirm("¿Estás seguro de eliminar esta factura?")) return;
+    const accepted = await confirm({
+      title: "¿Eliminar factura?",
+      description: "Esta acción no se puede deshacer.",
+      actionLabel: "Eliminar",
+      destructive: true,
+    });
+    if (!accepted) return;
     setLoadingAction(facturaId);
     try {
       const result = await deleteFactura(facturaId);
@@ -493,9 +504,12 @@ export function FacturasClient({
           ? downloadSelectedClientes
           : undefined,
       );
-      if (!result.success || result.data.length === 0) {
+      if (!result.success) {
+        toast.error(result.error);
+        return;
+      }
+      if (result.data.length === 0) {
         toast.error("No hay facturas en el período seleccionado");
-        setIsDownloadingPeriod(false);
         return;
       }
 
@@ -506,6 +520,7 @@ export function FacturasClient({
 
       const CONCURRENCY_LIMIT = 3;
       let addedCount = 0;
+      const fallidas: string[] = [];
 
       for (let i = 0; i < facturasToDownload.length; i += CONCURRENCY_LIMIT) {
         const batch = facturasToDownload.slice(i, i + CONCURRENCY_LIMIT);
@@ -514,9 +529,7 @@ export function FacturasClient({
             try {
               const facturaCompleta = await getFacturaCompleta(factura.id);
               if (!facturaCompleta.success) return null;
-              const pdfBlob = await pdf(
-                <FacturaPDF factura={facturaCompleta.data} />,
-              ).toBlob();
+              const pdfBlob = await createFacturaPdf(facturaCompleta.data);
               return {
                 filename: `Factura-${facturaCompleta.data.numero}.pdf`,
                 blob: pdfBlob,
@@ -526,18 +539,23 @@ export function FacturasClient({
             }
           }),
         );
-        for (const item of batchResults) {
+        batchResults.forEach((item, index) => {
           if (item) {
             zip.file(item.filename, item.blob);
             addedCount++;
+          } else {
+            fallidas.push(batch[index].numero);
           }
-        }
+        });
+      }
+
+      if (addedCount === 0) {
+        toast.error("No se ha podido generar ningún PDF. Inténtalo de nuevo.");
+        return;
       }
 
       const zipBlob = await zip.generateAsync({ type: "blob" });
-      const url = URL.createObjectURL(zipBlob);
-      const link = document.createElement("a");
-      link.href = url;
+
 
       let filename: string;
       if (periodType === "month") {
@@ -548,13 +566,20 @@ export function FacturasClient({
         filename = `Facturas-${selectedYear}.zip`;
       }
 
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      downloadFile(zipBlob, filename);
 
-      toast.success(`${addedCount} facturas descargadas correctamente`);
+      if (fallidas.length > 0) {
+        toast.warning(
+          `Descargadas ${addedCount} de ${facturasToDownload.length} facturas`,
+          {
+            description: `Faltan en el ZIP: ${fallidas.join(", ")}`,
+            duration: Infinity,
+            closeButton: true,
+          },
+        );
+      } else {
+        toast.success(`${addedCount} facturas descargadas correctamente`);
+      }
       setShowPeriodDialog(false);
       setDownloadSelectedClientes([]);
     } catch (err) {
@@ -572,12 +597,12 @@ export function FacturasClient({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-neutral-900">Facturas</h1>
           <p className="text-neutral-600">Gestiona tus facturas</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             onClick={() => {
               setDownloadSelectedClientes(clientes.map((c) => c.id));
@@ -751,9 +776,7 @@ export function FacturasClient({
 
       {/* Error */}
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
-          {error}
-        </div>
+        <ErrorMessage>{error}</ErrorMessage>
       )}
 
       {/* Table */}
@@ -762,7 +785,9 @@ export function FacturasClient({
           <div className="p-8 text-center text-neutral-500">Cargando...</div>
         ) : facturas.length === 0 ? (
           <div className="p-8 text-center text-neutral-500">
-            {hasActiveFilters
+            {error
+              ? "No se han podido cargar los datos"
+              : hasActiveFilters
               ? "No hay facturas que coincidan con los filtros"
               : "No hay facturas registradas"}
           </div>
@@ -799,7 +824,13 @@ export function FacturasClient({
                     className="hover:bg-neutral-50 transition-colors cursor-pointer"
                   >
                     <td className="px-4 py-3 text-sm font-medium text-neutral-900">
-                      {factura.numero}
+                      <Link
+                        href={`/facturas/${factura.id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="hover:underline"
+                      >
+                        {factura.numero}
+                      </Link>
                     </td>
                     <td className="px-4 py-3 text-sm text-neutral-900">
                       {factura.cliente.nombre}
@@ -1216,6 +1247,8 @@ export function FacturasClient({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {confirmDialog}
     </div>
   );
 }
