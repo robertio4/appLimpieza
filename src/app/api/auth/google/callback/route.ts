@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { google } from "googleapis";
 import { saveGoogleOAuthTokens } from "@/lib/actions/google-oauth";
+import { OAUTH_STATE_COOKIE } from "@/lib/google-auth";
 
 const oauth2Client = new google.auth.OAuth2(
   process.env.GOOGLE_CLIENT_ID,
@@ -23,6 +24,14 @@ export async function GET(request: NextRequest) {
     console.error("OAuth error:", error);
     return NextResponse.redirect(
       new URL(`/calendario?error=oauth_denied`, request.url)
+    );
+  }
+
+  // The flow must have been started from this same browser
+  const state = request.cookies.get(OAUTH_STATE_COOKIE)?.value;
+  if (!state || state !== searchParams.get("state")) {
+    return NextResponse.redirect(
+      new URL(`/calendario?error=invalid_state`, request.url)
     );
   }
 
