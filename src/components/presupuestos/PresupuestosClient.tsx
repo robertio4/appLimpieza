@@ -30,6 +30,7 @@ import {
   getAvailableMonthsPresupuestos,
 } from "@/lib/actions/presupuestos";
 import { pdf } from "@react-pdf/renderer";
+import { openGmailTab, showGmailDraft } from "@/lib/gmail";
 import { PresupuestoPDF } from "@/components/presupuestos/PresupuestoPDF";
 import {
   formatCurrency,
@@ -271,10 +272,13 @@ export function PresupuestosClient({
   };
 
   const handleSendEmail = async (presupuestoId: string) => {
+    // Before any await, so the browser does not block the tab
+    const gmailTab = openGmailTab();
     setLoadingAction(presupuestoId);
     try {
       const result = await getPresupuestoCompleto(presupuestoId);
       if (!result.success) {
+        gmailTab?.close();
         toast.error("Error al obtener el presupuesto");
         return;
       }
@@ -291,25 +295,20 @@ export function PresupuestosClient({
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
 
-      const clienteEmail = presupuesto.cliente.email || "";
-      const subject = encodeURIComponent(
-        `Presupuesto ${presupuesto.numero} - ${DATOS_EMPRESA.nombre}`,
-      );
-      const body = encodeURIComponent(
-        `Estimado/a ${presupuesto.cliente.nombre},\n\n` +
+      showGmailDraft(gmailTab, {
+        to: presupuesto.cliente.email,
+        subject: `Presupuesto ${presupuesto.numero} - ${DATOS_EMPRESA.nombre}`,
+        body:
+          `Estimado/a ${presupuesto.cliente.nombre},\n\n` +
           `Adjunto le enviamos el presupuesto ${presupuesto.numero} para los servicios solicitados.\n\n` +
           `Importe total: ${formatCurrency(presupuesto.total)}\n\n` +
           `Este presupuesto tiene validez hasta el ${formatDate(presupuesto.fecha_validez)}.\n\n` +
           `Quedamos a su disposición para cualquier consulta.\n\n` +
           `Atentamente,\n${DATOS_EMPRESA.nombre}`,
-      );
-      window.open(
-        `https://mail.google.com/mail/?view=cm&fs=1&to=${clienteEmail}&su=${subject}&body=${body}`,
-        "_blank",
-      );
-      toast.success("PDF descargado. Por favor, adjunta el archivo en Gmail.");
+      });
     } catch (err) {
       console.error("Error sending email:", err);
+      gmailTab?.close();
       toast.error("Error al preparar el correo");
     } finally {
       setLoadingAction(null);
