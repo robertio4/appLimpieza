@@ -17,12 +17,22 @@ interface GmailMessage {
  * @param documento - What is being sent, e.g. "la factura 2026-0001"
  */
 export function openGmailTab(documento: string): Window | null {
-  const tab = window.open("", "_blank");
+  const tab = tryOpenBlankTab();
   if (tab) {
     tab.opener = null;
     renderGmailWaitingScreen(tab, documento);
   }
   return tab;
+}
+
+/** Popup-blocking extensions can replace window.open, which then throws */
+function tryOpenBlankTab(): Window | null {
+  try {
+    return window.open("", "_blank");
+  } catch (error) {
+    console.error("window.open is not available:", error);
+    return null;
+  }
 }
 
 /**
@@ -91,9 +101,20 @@ function showInTab(
     closeButton: true,
     action: {
       label: "Abrir Gmail",
-      onClick: () => window.open(url, "_blank", "noopener"),
+      onClick: () => openWithLink(url),
     },
   });
+}
+
+/** A real link works even where window.open does not */
+function openWithLink(url: string) {
+  const link = document.createElement("a");
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
 }
 
 function downloadFile(blob: Blob, filename: string) {
