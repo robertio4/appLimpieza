@@ -39,6 +39,7 @@ import {
 } from "@/lib/actions/facturas";
 import { generateRecurringInvoices } from "@/lib/actions/clientes";
 import { pdf } from "@react-pdf/renderer";
+import { openGmailTab, showGmailDraft } from "@/lib/gmail";
 import { FacturaPDF } from "@/components/facturas/FacturaPDF";
 import {
   formatCurrency,
@@ -363,10 +364,13 @@ export function FacturasClient({
   };
 
   const handleSendEmail = async (facturaId: string) => {
+    // Before any await, so the browser does not block the tab
+    const gmailTab = openGmailTab();
     setLoadingAction(facturaId);
     try {
       const result = await getFacturaCompleta(facturaId);
       if (!result.success) {
+        gmailTab?.close();
         toast.error("Error al obtener la factura");
         return;
       }
@@ -381,23 +385,18 @@ export function FacturasClient({
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
 
-      const clienteEmail = factura.cliente.email || "";
-      const subject = encodeURIComponent(
-        `Factura ${factura.numero} - ${DATOS_EMPRESA.nombre}`,
-      );
-      const body = encodeURIComponent(
-        `Estimado/a ${factura.cliente.nombre},\n\n` +
+      showGmailDraft(gmailTab, {
+        to: factura.cliente.email,
+        subject: `Factura ${factura.numero} - ${DATOS_EMPRESA.nombre}`,
+        body:
+          `Estimado/a ${factura.cliente.nombre},\n\n` +
           `Adjunto le enviamos la factura ${factura.numero} correspondiente a nuestros servicios.\n\n` +
           `Importe total: ${formatCurrency(factura.total)}\n\n` +
           `Atentamente,\n${DATOS_EMPRESA.nombre}`,
-      );
-      window.open(
-        `https://mail.google.com/mail/?view=cm&fs=1&to=${clienteEmail}&su=${subject}&body=${body}`,
-        "_blank",
-      );
-      toast.success("PDF descargado. Por favor, adjunta el archivo en Gmail.");
+      });
     } catch (err) {
       console.error("Error sending email:", err);
+      gmailTab?.close();
       toast.error("Error al preparar el correo");
     } finally {
       setLoadingAction(null);

@@ -279,7 +279,7 @@ export default function FacturaDetailPage() {
         <div className="flex items-center gap-2">
           {!isEditing ? (
             <>
-              <FacturaActions factura={factura} onSuccess={loadFactura} />
+              <FacturaActions factura={factura} />
               <Button variant="outline" onClick={handlePrint}>
                 <Printer className="h-4 w-4 mr-2" />
                 Imprimir
