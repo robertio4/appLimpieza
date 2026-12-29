@@ -22,6 +22,8 @@ import {
 } from "@/components/ui/select";
 import { createGasto, updateGasto } from "@/lib/actions/gastos";
 import { CreateCategoriaInline } from "./categoria-modal";
+import { ErrorMessage } from "@/components/ui/error-message";
+import { formatCurrency, parseImporte, toDateInputValue } from "@/lib/utils";
 import type { CategoriaGasto, GastoConCategoria } from "@/types/database";
 import { Plus } from "lucide-react";
 
@@ -59,12 +61,12 @@ export function GastoForm({
       setFecha(gasto.fecha);
       setConcepto(gasto.concepto);
       setCategoriaId(gasto.categoria_id || "");
-      setImporte(gasto.importe.toString());
+      setImporte(gasto.importe.toString().replace(".", ","));
       setProveedor(gasto.proveedor || "");
       setNotas(gasto.notas || "");
     } else {
       // Default to today's date
-      const today = new Date().toISOString().split("T")[0];
+      const today = toDateInputValue(new Date());
       setFecha(today);
       setConcepto("");
       setCategoriaId("");
@@ -75,18 +77,7 @@ export function GastoForm({
     setError(null);
   }, [gasto, open]);
 
-  const formatCurrency = (value: string): string => {
-    // Remove non-numeric characters except decimal point and comma
-    const cleaned = value.replace(/[^\d.,]/g, "");
-    // Replace comma with period for parsing
-    const normalized = cleaned.replace(",", ".");
-    return normalized;
-  };
-
-  const handleImporteChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const formatted = formatCurrency(e.target.value);
-    setImporte(formatted);
-  };
+  const importeNum = parseImporte(importe);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -104,9 +95,8 @@ export function GastoForm({
       setError("La categoría es obligatoria");
       return;
     }
-    const importeNum = parseFloat(importe.replace(",", "."));
     if (isNaN(importeNum) || importeNum <= 0) {
-      setError("El importe debe ser un número válido mayor que 0");
+      setError("El importe no es válido. Escríbelo como 1.234,56");
       return;
     }
 
@@ -193,11 +183,18 @@ export function GastoForm({
                   type="text"
                   inputMode="decimal"
                   value={importe}
-                  onChange={handleImporteChange}
-                  placeholder="0.00"
+                  onChange={(e) => setImporte(e.target.value)}
+                  aria-describedby="importe-leido"
+                  placeholder="0,00"
                   disabled={isLoading}
                   required
                 />
+                <p id="importe-leido" className="text-xs text-neutral-500">
+                  {importe &&
+                    (isNaN(importeNum)
+                      ? "Importe no válido"
+                      : `Se guardará ${formatCurrency(importeNum)}`)}
+                </p>
               </div>
             </div>
 
@@ -264,7 +261,7 @@ export function GastoForm({
               />
             </div>
 
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && <ErrorMessage className="p-3">{error}</ErrorMessage>}
 
             <DialogFooter>
               <Button

@@ -48,7 +48,7 @@ export function MonthSelector({
       onValueChange={handleChange}
       disabled={isPending}
     >
-      <SelectTrigger className="w-[200px]">
+      <SelectTrigger className="w-[200px]" aria-label="Mes">
         {isPending ? (
           <span
             className="flex items-center gap-2 text-neutral-500"

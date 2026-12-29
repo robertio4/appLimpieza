@@ -8,7 +8,8 @@ import {
   createSuccessResult,
 } from "@/lib/action-helpers";
 import type { ActionResult } from "@/lib/types";
-import { IVA_RATE, PRESUPUESTO_VALIDITY_DAYS } from "@/lib/constants";
+import { calcularTotales, totalLinea } from "@/lib/lineas";
+import { PRESUPUESTO_VALIDITY_DAYS } from "@/lib/constants";
 import type {
   Presupuesto,
   PresupuestoUpdate,
@@ -234,12 +235,7 @@ export async function createPresupuesto(
       return createErrorResult(numeroResult.error);
     }
 
-    const subtotal = data.lineas.reduce(
-      (sum, linea) => sum + linea.cantidad * linea.precio_unitario,
-      0
-    );
-    const iva = subtotal * IVA_RATE;
-    const total = subtotal + iva;
+    const { subtotal, iva, total } = calcularTotales(data.lineas);
 
     const supabase = await createClient();
     const { data: presupuesto, error: presupuestoError } = await supabase
@@ -268,7 +264,7 @@ export async function createPresupuesto(
       concepto: linea.concepto,
       cantidad: linea.cantidad,
       precio_unitario: linea.precio_unitario,
-      total: linea.cantidad * linea.precio_unitario,
+      total: totalLinea(linea),
     }));
 
     const { error: lineasError } = await supabase
@@ -345,12 +341,7 @@ export async function updatePresupuesto(
       presupuestoUpdate.notas = data.notas || null;
 
     if (data.lineas) {
-      const subtotal = data.lineas.reduce(
-        (sum, linea) => sum + linea.cantidad * linea.precio_unitario,
-        0
-      );
-      const iva = subtotal * IVA_RATE;
-      const total = subtotal + iva;
+      const { subtotal, iva, total } = calcularTotales(data.lineas);
 
       presupuestoUpdate.subtotal = subtotal;
       presupuestoUpdate.iva = iva;
@@ -363,7 +354,7 @@ export async function updatePresupuesto(
         concepto: linea.concepto,
         cantidad: linea.cantidad,
         precio_unitario: linea.precio_unitario,
-        total: linea.cantidad * linea.precio_unitario,
+        total: totalLinea(linea),
       }));
 
       const { error: lineasError } = await supabase
@@ -406,6 +397,12 @@ export async function updateEstadoPresupuesto(
     const { user, error: authError } = await getAuthenticatedUser();
     if (!user) {
       return createErrorResult(authError);
+    }
+
+    if (estado === "aceptado") {
+      return createErrorResult(
+        "Para aceptar un presupuesto, conviértelo a factura"
+      );
     }
 
     const supabase = await createClient();
@@ -512,7 +509,8 @@ export async function convertPresupuestoToFactura(
     }
 
     // 2. Validate presupuesto estado
-    if (presupuesto.estado === "aceptado") {
+    // Accepted without a factura: it was marked by hand, so it can be converted
+    if (presupuesto.estado === "aceptado" && presupuesto.factura_id) {
       return createErrorResult(
         "Este presupuesto ya ha sido convertido a factura"
       );

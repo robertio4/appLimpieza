@@ -19,6 +19,9 @@ export default async function PresupuestosPage() {
 
   return (
     <PresupuestosClient
+      initialError={
+        presupuestosResult.success ? null : presupuestosResult.error
+      }
       initialPresupuestos={
         presupuestosResult.success ? presupuestosResult.data : []
       }

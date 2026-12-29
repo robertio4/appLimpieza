@@ -43,8 +43,8 @@ export async function getGastos(): Promise<ActionResult<GastoConCategoria[]>> {
 }
 
 export async function getGastosByDateRange(
-  startDate: string,
-  endDate: string,
+  startDate?: string,
+  endDate?: string,
   categoriaId?: string
 ): Promise<ActionResult<GastoConCategoria[]>> {
   try {
@@ -63,10 +63,14 @@ export async function getGastosByDateRange(
       `
       )
       .eq("user_id", user.id)
-      .gte("fecha", startDate)
-      .lte("fecha", endDate)
       .order("fecha", { ascending: false });
 
+    if (startDate) {
+      query = query.gte("fecha", startDate);
+    }
+    if (endDate) {
+      query = query.lte("fecha", endDate);
+    }
     if (categoriaId) {
       query = query.eq("categoria_id", categoriaId);
     }

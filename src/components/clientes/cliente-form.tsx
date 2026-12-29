@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { createCliente, updateCliente } from "@/lib/actions/clientes";
+import { ErrorMessage } from "@/components/ui/error-message";
 import type { Cliente } from "@/types/database";
 
 interface ClienteFormProps {
@@ -141,9 +142,7 @@ export function ClienteForm({
         <form onSubmit={handleSubmit}>
           <div className="space-y-4 py-4">
             {error && (
-              <div className="rounded-md bg-red-50 p-3 text-sm text-red-800">
-                {error}
-              </div>
+              <ErrorMessage className="p-3">{error}</ErrorMessage>
             )}
 
             <div className="space-y-2">
@@ -160,7 +159,7 @@ export function ClienteForm({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="email">Email</Label>
                 <Input

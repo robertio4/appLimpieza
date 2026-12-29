@@ -9,6 +9,7 @@ import listPlugin from "@fullcalendar/list";
 import esLocale from "@fullcalendar/core/locales/es";
 import type { EventClickArg, DateSelectArg } from "@fullcalendar/core";
 import type { TrabajoConCliente } from "@/types/database";
+import { getReadableTextColor } from "@/lib/utils";
 import { TIPO_SERVICIO_COLORS } from "@/lib/constants";
 
 interface CalendarViewProps {
@@ -32,6 +33,7 @@ export function CalendarView({
     end: trabajo.fecha_fin,
     backgroundColor: TIPO_SERVICIO_COLORS[trabajo.tipo_servicio],
     borderColor: TIPO_SERVICIO_COLORS[trabajo.tipo_servicio],
+    textColor: getReadableTextColor(TIPO_SERVICIO_COLORS[trabajo.tipo_servicio]),
     extendedProps: {
       trabajo,
     },
@@ -53,7 +55,8 @@ export function CalendarView({
       <FullCalendar
         ref={calendarRef}
         plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin, listPlugin]}
-        initialView="timeGridWeek"
+        // A week does not fit on a phone
+        initialView={window.innerWidth < 640 ? "timeGridDay" : "timeGridWeek"}
         locale={esLocale}
         headerToolbar={{
           left: "prev,next today",
@@ -96,6 +99,22 @@ export function CalendarView({
       <style jsx global>{`
         .fc {
           font-family: inherit;
+        }
+
+        @media (max-width: 639px) {
+          .fc .fc-header-toolbar {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 0.75rem;
+          }
+
+          .fc .fc-toolbar-title {
+            font-size: 1.125rem;
+          }
+
+          .fc .fc-button {
+            font-size: 0.875rem;
+          }
         }
 
         .fc-theme-standard td,

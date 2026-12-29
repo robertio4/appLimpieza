@@ -22,6 +22,8 @@ import {
 } from "@/components/ui/select";
 import { createTrabajo, updateTrabajo } from "@/lib/actions/trabajos";
 import { TIPOS_SERVICIO, ESTADOS_TRABAJO } from "@/lib/constants";
+import { ErrorMessage } from "@/components/ui/error-message";
+import { toDateTimeInputValue } from "@/lib/utils";
 import type {
   Trabajo,
   Cliente,
@@ -63,21 +65,21 @@ export function TrabajoForm({
   );
   const [fechaInicio, setFechaInicio] = useState(() => {
     if (trabajo?.fecha_inicio) {
-      return new Date(trabajo.fecha_inicio).toISOString().slice(0, 16);
+      return toDateTimeInputValue(new Date(trabajo.fecha_inicio));
     }
     if (defaultDate) {
-      return defaultDate.toISOString().slice(0, 16);
+      return toDateTimeInputValue(defaultDate);
     }
     return "";
   });
   const [fechaFin, setFechaFin] = useState(() => {
     if (trabajo?.fecha_fin) {
-      return new Date(trabajo.fecha_fin).toISOString().slice(0, 16);
+      return toDateTimeInputValue(new Date(trabajo.fecha_fin));
     }
     if (defaultDate) {
       const endDate = new Date(defaultDate);
       endDate.setHours(endDate.getHours() + 2); // Default 2 hour duration
-      return endDate.toISOString().slice(0, 16);
+      return toDateTimeInputValue(endDate);
     }
     return "";
   });
@@ -94,8 +96,8 @@ export function TrabajoForm({
       setDescripcion(trabajo.descripcion || "");
       setTipoServicio(trabajo.tipo_servicio);
       setEstado(trabajo.estado);
-      setFechaInicio(new Date(trabajo.fecha_inicio).toISOString().slice(0, 16));
-      setFechaFin(new Date(trabajo.fecha_fin).toISOString().slice(0, 16));
+      setFechaInicio(toDateTimeInputValue(new Date(trabajo.fecha_inicio)));
+      setFechaFin(toDateTimeInputValue(new Date(trabajo.fecha_fin)));
       setDireccion(trabajo.direccion || "");
       setPrecioAcordado(trabajo.precio_acordado?.toString() || "");
     } else {
@@ -106,10 +108,10 @@ export function TrabajoForm({
       setTipoServicio("limpieza_general");
       setEstado("pendiente");
       if (defaultDate) {
-        setFechaInicio(defaultDate.toISOString().slice(0, 16));
+        setFechaInicio(toDateTimeInputValue(defaultDate));
         const endDate = new Date(defaultDate);
         endDate.setHours(endDate.getHours() + 2);
-        setFechaFin(endDate.toISOString().slice(0, 16));
+        setFechaFin(toDateTimeInputValue(endDate));
       } else {
         setFechaInicio("");
         setFechaFin("");
@@ -118,7 +120,7 @@ export function TrabajoForm({
       setPrecioAcordado("");
     }
     setError(null);
-  }, [trabajo, defaultDate]);
+  }, [trabajo, defaultDate, open]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,13 +131,11 @@ export function TrabajoForm({
       // Validation
       if (!clienteId || !titulo || !fechaInicio || !fechaFin) {
         setError("Por favor completa todos los campos requeridos");
-        setIsLoading(false);
         return;
       }
 
       if (new Date(fechaFin) <= new Date(fechaInicio)) {
         setError("La fecha de fin debe ser posterior a la fecha de inicio");
-        setIsLoading(false);
         return;
       }
 
@@ -164,7 +164,6 @@ export function TrabajoForm({
 
       if (!result.success) {
         setError(result.error);
-        setIsLoading(false);
         return;
       }
 
@@ -172,6 +171,7 @@ export function TrabajoForm({
       onOpenChange(false);
     } catch {
       setError("Error inesperado al guardar el trabajo");
+    } finally {
       setIsLoading(false);
     }
   };
@@ -193,15 +193,13 @@ export function TrabajoForm({
         <form onSubmit={handleSubmit}>
           <div className="space-y-4 py-4">
             {error && (
-              <div className="rounded-md bg-red-50 p-3 text-sm text-red-800">
-                {error}
-              </div>
+              <ErrorMessage className="p-3">{error}</ErrorMessage>
             )}
 
             <div className="space-y-2">
               <Label htmlFor="cliente">Cliente *</Label>
               <Select value={clienteId} onValueChange={setClienteId}>
-                <SelectTrigger>
+                <SelectTrigger id="cliente">
                   <SelectValue placeholder="Selecciona un cliente" />
                 </SelectTrigger>
                 <SelectContent>
@@ -225,7 +223,7 @@ export function TrabajoForm({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="tipo">Tipo de Servicio *</Label>
                 <Select
@@ -234,7 +232,7 @@ export function TrabajoForm({
                     setTipoServicio(value as TipoServicio)
                   }
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="tipo">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -253,7 +251,7 @@ export function TrabajoForm({
                   value={estado}
                   onValueChange={(value) => setEstado(value as EstadoTrabajo)}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="estado">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -267,7 +265,7 @@ export function TrabajoForm({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="fechaInicio">Fecha Inicio *</Label>
                 <Input

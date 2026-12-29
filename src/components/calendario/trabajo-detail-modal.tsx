@@ -24,6 +24,7 @@ import { formatCurrency, formatDate, estadoTrabajoBadgeStyles, estadoTrabajoLabe
 import { TIPOS_SERVICIO } from "@/lib/constants";
 import { deleteTrabajo, completarTrabajo } from "@/lib/actions/trabajos";
 import { Edit, Trash2, CheckCircle2, FileText } from "lucide-react";
+import { ErrorMessage } from "@/components/ui/error-message";
 import type { TrabajoConCliente } from "@/types/database";
 import { useRouter } from "next/navigation";
 
@@ -92,7 +93,7 @@ export function TrabajoDetailModal({
 
   const fechaInicio = new Date(trabajo.fecha_inicio);
   const fechaFin = new Date(trabajo.fecha_fin);
-  const duracion = Math.round((fechaFin.getTime() - fechaInicio.getTime()) / (1000 * 60 * 60));
+  const duracion = (fechaFin.getTime() - fechaInicio.getTime()) / (1000 * 60 * 60);
 
   return (
     <>
@@ -107,9 +108,7 @@ export function TrabajoDetailModal({
 
           <div className="space-y-4 py-4">
             {error && (
-              <div className="rounded-md bg-red-50 p-3 text-sm text-red-800">
-                {error}
-              </div>
+              <ErrorMessage className="p-3">{error}</ErrorMessage>
             )}
 
             {/* Status Badge */}
@@ -143,7 +142,7 @@ export function TrabajoDetailModal({
                   Inicio
                 </h4>
                 <p className="text-sm text-neutral-600">
-                  {formatDate(trabajo.fecha_inicio.split("T")[0])}
+                  {formatDate(trabajo.fecha_inicio)}
                 </p>
                 <p className="text-sm text-neutral-500">
                   {fechaInicio.toLocaleTimeString("es-ES", {
@@ -155,7 +154,7 @@ export function TrabajoDetailModal({
               <div>
                 <h4 className="text-sm font-medium text-neutral-900 mb-1">Fin</h4>
                 <p className="text-sm text-neutral-600">
-                  {formatDate(trabajo.fecha_fin.split("T")[0])}
+                  {formatDate(trabajo.fecha_fin)}
                 </p>
                 <p className="text-sm text-neutral-500">
                   {fechaFin.toLocaleTimeString("es-ES", {
@@ -172,7 +171,8 @@ export function TrabajoDetailModal({
                 Duración
               </h4>
               <p className="text-sm text-neutral-600">
-                {duracion} {duracion === 1 ? "hora" : "horas"}
+                {duracion.toLocaleString("es-ES", { maximumFractionDigits: 2 })}{" "}
+                {duracion === 1 ? "hora" : "horas"}
               </p>
             </div>
 

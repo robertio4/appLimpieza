@@ -24,7 +24,9 @@ import {
   initializeDefaultCategorias,
 } from "@/lib/actions/categorias";
 import type { ActionResult } from "@/lib/types";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { ErrorMessage } from "@/components/ui/error-message";
+import { useConfirm } from "@/hooks/use-confirm";
+import { formatCurrency, formatDate, getReadableTextColor } from "@/lib/utils";
 import type { CategoriaGasto, GastoConCategoria } from "@/types/database";
 import { Plus, Settings, Pencil, Trash2, Filter, X } from "lucide-react";
 
@@ -38,6 +40,8 @@ export function GastosPage() {
   const [filterStartDate, setFilterStartDate] = useState("");
   const [filterEndDate, setFilterEndDate] = useState("");
   const [filterCategoria, setFilterCategoria] = useState("");
+
+  const { confirm, confirmDialog } = useConfirm();
 
   // Modals
   const [showGastoForm, setShowGastoForm] = useState(false);
@@ -61,10 +65,10 @@ export function GastosPage() {
       let result: ActionResult<GastoConCategoria[]>;
       const categoriaFilter = filterCategoria && filterCategoria !== "all" ? filterCategoria : undefined;
 
-      if (filterStartDate && filterEndDate) {
+      if (filterStartDate || filterEndDate) {
         result = await getGastosByDateRange(
-          filterStartDate,
-          filterEndDate,
+          filterStartDate || undefined,
+          filterEndDate || undefined,
           categoriaFilter
         );
       } else if (categoriaFilter) {
@@ -101,12 +105,16 @@ export function GastosPage() {
     setShowGastoForm(true);
   };
 
-  const handleDeleteGasto = async (id: string) => {
-    if (!confirm("¿Estás seguro de eliminar este gasto?")) {
-      return;
-    }
+  const handleDeleteGasto = async (gasto: GastoConCategoria) => {
+    const accepted = await confirm({
+      title: "¿Eliminar gasto?",
+      description: `Se eliminará «${gasto.concepto}» (${formatCurrency(gasto.importe)}). Esta acción no se puede deshacer.`,
+      actionLabel: "Eliminar",
+      destructive: true,
+    });
+    if (!accepted) return;
 
-    const result = await deleteGasto(id);
+    const result = await deleteGasto(gasto.id);
     if (result.success) {
       loadGastos();
     } else {
@@ -136,7 +144,7 @@ export function GastosPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-neutral-900">Gastos</h1>
           <p className="text-neutral-600">Gestiona tus gastos</p>
@@ -217,9 +225,7 @@ export function GastosPage() {
 
       {/* Error message */}
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
-          {error}
-        </div>
+        <ErrorMessage>{error}</ErrorMessage>
       )}
 
       {/* Gastos table */}
@@ -228,7 +234,9 @@ export function GastosPage() {
           <div className="p-8 text-center text-neutral-500">Cargando...</div>
         ) : gastos.length === 0 ? (
           <div className="p-8 text-center text-neutral-500">
-            {hasActiveFilters
+            {error
+              ? "No se han podido cargar los datos"
+              : hasActiveFilters
               ? "No hay gastos que coincidan con los filtros"
               : "No hay gastos registrados"}
           </div>
@@ -273,16 +281,19 @@ export function GastosPage() {
                       <td className="px-4 py-3 text-sm">
                         {gasto.categoria ? (
                           <span
-                            className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium text-white"
+                            className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
                             style={{
                               backgroundColor:
                                 gasto.categoria.color || "#6B7280",
+                              color: getReadableTextColor(
+                                gasto.categoria.color || "#6B7280",
+                              ),
                             }}
                           >
                             {gasto.categoria.nombre}
                           </span>
                         ) : (
-                          <span className="text-neutral-400">Sin categoría</span>
+                          <span className="text-neutral-500">Sin categoría</span>
                         )}
                       </td>
                       <td className="px-4 py-3 text-sm text-neutral-900 text-right font-medium">
@@ -298,6 +309,7 @@ export function GastosPage() {
                             size="icon"
                             className="h-8 w-8"
                             onClick={() => handleEditGasto(gasto)}
+                            aria-label={`Editar ${gasto.concepto}`}
                           >
                             <Pencil className="h-4 w-4" />
                           </Button>
@@ -305,7 +317,8 @@ export function GastosPage() {
                             variant="ghost"
                             size="icon"
                             className="h-8 w-8 text-destructive hover:text-destructive"
-                            onClick={() => handleDeleteGasto(gasto.id)}
+                            onClick={() => handleDeleteGasto(gasto)}
+                            aria-label={`Eliminar ${gasto.concepto}`}
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
@@ -346,6 +359,8 @@ export function GastosPage() {
         onOpenChange={setShowCategoriaModal}
         onCategoriasChange={handleCategoriasChange}
       />
+
+      {confirmDialog}
     </div>
   );
 }

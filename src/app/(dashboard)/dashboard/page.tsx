@@ -156,7 +156,7 @@ export default async function DashboardPage({
                           href="/facturas?estado=enviada"
                           className="hover:underline"
                         >
-                          Ver todas las facturas vencidas...
+                          Ver todas las facturas enviadas
                         </Link>
                       </li>
                     )}
@@ -289,7 +289,9 @@ export default async function DashboardPage({
             <p className="text-2xl font-bold text-neutral-900">
               {stats?.clientesActivos || 0}
             </p>
-            <p className="text-xs text-neutral-500 mt-1">Este mes</p>
+            <p className="text-xs text-neutral-500 mt-1">
+              Con facturas en {monthName}
+            </p>
           </CardContent>
         </Card>
 
@@ -346,8 +348,8 @@ export default async function DashboardPage({
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
-              <CardTitle>Ultimas Facturas</CardTitle>
-              <CardDescription>Las 5 facturas mas recientes</CardDescription>
+              <CardTitle>Últimas Facturas</CardTitle>
+              <CardDescription>Las 5 facturas más recientes</CardDescription>
             </div>
             <Link href="/facturas">
               <Button variant="ghost" size="sm">
@@ -410,8 +412,8 @@ export default async function DashboardPage({
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
-              <CardTitle>Ultimos Gastos</CardTitle>
-              <CardDescription>Los 5 gastos mas recientes</CardDescription>
+              <CardTitle>Últimos Gastos</CardTitle>
+              <CardDescription>Los 5 gastos más recientes</CardDescription>
             </div>
             <Link href="/gastos">
               <Button variant="ghost" size="sm">
@@ -436,12 +438,9 @@ export default async function DashboardPage({
                         {formatDate(gasto.fecha)}
                         {gasto.categoria && (
                           <span
-                            className="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs"
+                            className="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs text-neutral-800"
                             style={{
-                              backgroundColor: gasto.categoria.color
-                                ? `${gasto.categoria.color}20`
-                                : "#f5f5f5",
-                              color: gasto.categoria.color || "#737373",
+                              backgroundColor: `${gasto.categoria.color || "#6B7280"}20`,
                             }}
                           >
                             {gasto.categoria.nombre}

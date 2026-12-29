@@ -9,6 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { ErrorMessage } from "@/components/ui/error-message";
 import { ClienteForm } from "@/components/clientes/cliente-form";
 import { getClientes, deleteCliente } from "@/lib/actions/clientes";
 import type { Cliente } from "@/types/database";
@@ -25,6 +26,7 @@ import {
 export function ClientesPage() {
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [selectedCliente, setSelectedCliente] = useState<Cliente | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -37,6 +39,9 @@ export function ClientesPage() {
     const result = await getClientes();
     if (result.success) {
       setClientes(result.data);
+      setLoadError(null);
+    } else {
+      setLoadError(result.error);
     }
     setIsLoading(false);
   };
@@ -109,12 +114,16 @@ export function ClientesPage() {
         <Button onClick={handleNewCliente}>Nuevo Cliente</Button>
       </div>
 
+      {loadError && <ErrorMessage>{loadError}</ErrorMessage>}
+
       {clientes.length === 0 ? (
+        !loadError && (
         <div className="rounded-lg border border-neutral-200 bg-white p-6">
           <p className="text-neutral-500 text-center py-8">
             No hay clientes registrados
           </p>
         </div>
+        )
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {clientes.map((cliente) => (
@@ -142,6 +151,7 @@ export function ClientesPage() {
                         e.stopPropagation();
                         handleEditCliente(cliente);
                       }}
+                      aria-label={`Editar ${cliente.nombre}`}
                     >
                       <Pencil className="h-4 w-4" />
                     </Button>
@@ -153,6 +163,7 @@ export function ClientesPage() {
                         e.stopPropagation();
                         handleDeleteClick(cliente);
                       }}
+                      aria-label={`Eliminar ${cliente.nombre}`}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -219,9 +230,7 @@ export function ClientesPage() {
           </DialogHeader>
 
           {deleteError && (
-            <div className="rounded-md bg-red-50 p-3 text-sm text-red-800">
-              {deleteError}
-            </div>
+            <ErrorMessage className="p-3">{deleteError}</ErrorMessage>
           )}
 
           <DialogFooter>
